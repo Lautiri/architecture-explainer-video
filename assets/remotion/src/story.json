@@ -1,0 +1,66 @@
+{
+  "meta": { "badge": "Sample data", "accent": "#4f8cff", "fps": 30 },
+  "panel": "worker",
+  "nodes": [
+    { "id": "browser", "label": "Browser", "sub": "customer", "logo": "browser.svg", "x": 170, "y": 560 },
+    { "id": "api", "label": "API", "sub": "orders-api", "glyph": "cloud", "x": 520, "y": 560 },
+    { "id": "secret", "label": "Secrets", "sub": "api-token", "logo": "secret.svg", "x": 520, "y": 250 },
+    { "id": "storage", "label": "Object storage", "sub": "jobs/ · out/", "logo": "storage.svg", "x": 640, "y": 960 },
+    { "id": "iam", "label": "IAM", "sub": "worker-sa", "logo": "iam.svg", "x": 1060, "y": 240 },
+    { "id": "worker", "kind": "panel", "label": "order-worker", "header": "Background job · 1 run per order", "glyph": "cpu", "x": 1060, "y": 620, "w": 460, "h": 520,
+      "tags": [{ "text": "node 20" }, { "text": "idle" }],
+      "items": ["payment.authorize", "payment.capture", "stock.reserve", "stock.confirm", "invoice.create", "invoice.pdf", "email.receipt", "email.shipping", "crm.contact", "crm.deal", "analytics.purchase", "carrier.label", "carrier.pickup", "report.write"] },
+    { "id": "pay", "label": "Payments API", "sub": "sandbox", "glyph": "key", "x": 1660, "y": 250 },
+    { "id": "mail", "label": "Email API", "sub": "transactional", "glyph": "mail", "x": 1660, "y": 480 },
+    { "id": "analytics", "label": "Analytics", "sub": "events", "glyph": "chart", "x": 1660, "y": 710 },
+    { "id": "llm", "label": "LLM", "sub": "off: not called", "glyph": "cpu", "x": 1660, "y": 940, "dim": true }
+  ],
+  "links": [
+    { "a": "browser", "b": "api" }, { "a": "api", "b": "secret" }, { "a": "api", "b": "storage" }, { "a": "api", "b": "worker" },
+    { "a": "storage", "b": "worker" }, { "a": "iam", "b": "worker" }, { "a": "worker", "b": "pay" }, { "a": "worker", "b": "mail" },
+    { "a": "worker", "b": "analytics" }, { "a": "worker", "b": "llm", "dashed": true }
+  ],
+  "steps": [
+    { "title": "The customer places an order", "subtitle": "The browser posts the cart to the API over HTTPS", "seconds": 6,
+      "show": ["browser", "api"], "focus": ["api"],
+      "code": { "x": 40, "y": 200, "w": 340, "text": "POST /orders · Bearer ••••\n{ \"cart\": [\"sku-123\", \"sku-456\"],\n  \"total\": 59.90,\n  \"email\": \"jane@example.com\" }" },
+      "beats": [
+        { "at": 0.3, "edges": [{ "from": "browser", "to": "api", "label": "POST /orders · HTTPS" }] },
+        { "at": 2.8, "show": ["secret"], "edges": [{ "from": "api", "to": "secret", "label": "valid token?", "tone": "yellow" }] },
+        { "at": 4.8, "edges": [{ "from": "secret", "to": "api", "tone": "green" }] }
+      ] },
+    { "title": "The API queues a job", "subtitle": "It stores the order and starts one worker for it", "seconds": 7,
+      "focus": ["api"],
+      "beats": [
+        { "at": 0.4, "show": ["storage"], "edges": [{ "from": "api", "to": "storage", "label": "jobs/<id>.json" }] },
+        { "at": 3.4, "show": ["worker"], "edges": [{ "from": "api", "to": "worker", "label": "jobs:run" }] },
+        { "at": 5.4, "reveal": true }
+      ] },
+    { "title": "Payment and stock", "subtitle": "Short-lived credentials from IAM, then the payment provider", "seconds": 9,
+      "beats": [
+        { "at": 0.3, "show": ["iam"], "edges": [{ "from": "iam", "to": "worker", "label": "temporary token", "tone": "green" }] },
+        { "at": 2.2, "show": ["pay"], "active": 0, "edges": [{ "from": "worker", "to": "pay", "label": "authorize" }] },
+        { "at": 4.4, "active": 1, "edges": [{ "from": "worker", "to": "pay", "label": "capture" }] },
+        { "at": 6.6, "active": 4, "edges": [{ "from": "worker", "to": "storage", "label": "stock + invoice", "tone": "green" }] }
+      ] },
+    { "title": "Customer emails and CRM", "subtitle": "Receipt now; the CRM waits for a partner API and resumes later", "seconds": 8,
+      "checksAt": { "x": 1546, "y": 560 },
+      "beats": [
+        { "at": 0.3, "show": ["mail"], "active": 6, "tag": { "i": 1, "text": "sending", "tone": "warn" }, "edges": [{ "from": "worker", "to": "mail", "label": "receipt" }] },
+        { "at": 2.5, "checks": ["Receipt sent", "PDF attached"] },
+        { "at": 4.5, "active": 10, "waiting": [{ "i": 8, "note": "waits for CRM API" }, { "i": 9, "note": "waits for CRM API" }] }
+      ] },
+    { "title": "Rules, not an LLM", "subtitle": "Template → validated spec → events. The LLM is wired but off", "seconds": 7,
+      "flowAt": { "x": 790, "y": 945 },
+      "beats": [
+        { "at": 0.3, "show": ["analytics", "llm"], "edges": [{ "from": "worker", "to": "analytics", "label": "purchase event" }], "flow": ["order.json", "template"] },
+        { "at": 2.6, "flow": ["validated spec"] },
+        { "at": 4.2, "active": 12, "flow": ["events"] }
+      ] },
+    { "title": "Report saved, worker stops", "subtitle": "Anything waiting on a third party resumes on its own", "seconds": 4,
+      "beats": [{ "at": 0.2, "active": 13, "litAll": true, "edges": [{ "from": "worker", "to": "storage", "tone": "green" }] }] }
+  ],
+  "outro": { "kicker": "Sample run", "title": "1 order · 0 errors", "seconds": 3.5,
+    "chips": ["Payment", "Stock", "Receipt", "Analytics"],
+    "footer": "API · Object storage · Secrets · IAM · Payments · Email · Analytics" }
+}
