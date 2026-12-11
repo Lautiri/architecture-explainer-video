@@ -17,13 +17,13 @@ You don't need to know Remotion. Claude does the work:
 Personal (all your projects):
 
 ```bash
-git clone https://github.com/<owner>/architecture-explainer-video ~/.claude/skills/architecture-explainer-video
+git clone https://github.com/Lautiri/architecture-explainer-video ~/.claude/skills/architecture-explainer-video
 ```
 
 One project only (shared with your team through the repo):
 
 ```bash
-git clone https://github.com/<owner>/architecture-explainer-video .claude/skills/architecture-explainer-video
+git clone https://github.com/Lautiri/architecture-explainer-video .claude/skills/architecture-explainer-video
 ```
 
 ## Use
